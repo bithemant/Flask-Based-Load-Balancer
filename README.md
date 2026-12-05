@@ -6,6 +6,14 @@ A small HTTP load balancer built with Flask that distributes incoming requests a
 
 Three Flask backend servers run on ports 5001, 5002 and 5003. The load balancer listens on port 8080 and forwards each incoming request to the next backend in turn (round robin), so traffic is spread evenly. The response tells you which server handled your request. The balancer also serves a playable Minesweeper game at `/game`.
 
+## How it works
+
+1. Your browser (or `curl`) hits the balancer at `http://127.0.0.1:8080/`.
+2. `pick_server()` in `load_balancer.py` takes the next backend in turn (`counter % 3`). A `threading.Lock` guards the counter so concurrent requests can't pick the same slot twice, and the chosen server's `active` count goes up by one.
+3. The balancer forwards your request — method, headers (except `Host`), body and query parameters — to that backend with a 10-second timeout, then prefixes the backend's reply with `You are served by Server N` so you can watch the rotation.
+4. The server's `active` count is decremented in a `finally` block, so it drops back even if the upstream request fails.
+5. `/game` never reaches a backend: the balancer serves the Minesweeper game itself from inline HTML/JavaScript (8x8 board, 10 mines, click to reveal, right-click to flag, with a live timer).
+
 ## Features
 
 - Round-robin request distribution across 3 backend servers
@@ -53,6 +61,24 @@ To expose it publicly (optional):
 ```bash
 ngrok http 8080
 ```
+
+## Try it
+
+With all three backends and the balancer running, hit the balancer three times in a row:
+
+```bash
+curl http://127.0.0.1:8080/
+curl http://127.0.0.1:8080/
+curl http://127.0.0.1:8080/
+```
+
+Each reply starts with `You are served by Server 1`, then `Server 2`, then `Server 3`, followed by that backend's own greeting (`Welcome! 🎉 You are on Server N`). A fourth request wraps back around to Server 1.
+
+## Troubleshooting
+
+- `Connection refused` on port 8080 — the balancer isn't running yet; start it with `python load_balancer.py`.
+- A `500` error from the balancer — one of the backends is down. The balancer forwards to each backend in turn without checking whether it is up, so start all three backends first.
+- `Address already in use` — port 8080 (or 5001-5003) is taken by another process; stop it or use a free port.
 
 ## Project structure
 
