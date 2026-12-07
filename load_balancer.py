@@ -147,24 +147,29 @@ def proxy(path):
     if path.startswith("game"):
         return game()
 
-    srv = pick_server()
-    if not srv:
-        return Response("⚠️ No servers available. Try again later.", status=503)
+    # Try each backend once, round-robin. A dead backend used to raise an
+    # unhandled ConnectionError (HTTP 500); now it is skipped and the next
+    # server is tried, and 503 is returned only when every backend is down.
+    for _ in range(len(servers)):
+        srv = pick_server()
+        try:
+            target = f"{srv['url']}/{path}"
+            resp = requests.request(
+                request.method,
+                target,
+                headers={k: v for k, v in request.headers if k.lower() != "host"},
+                data=request.get_data(),
+                params=request.args,
+                timeout=10,
+            )
+            return Response(f"👉 You are served by {srv['name']} 👈\n\n{resp.text}", status=resp.status_code)
+        except requests.RequestException:
+            continue
+        finally:
+            with LOCK:
+                srv["active"] -= 1
 
-    try:
-        target = f"{srv['url']}/{path}"
-        resp = requests.request(
-            request.method,
-            target,
-            headers={k: v for k, v in request.headers if k.lower() != "host"},
-            data=request.get_data(),
-            params=request.args,
-            timeout=10,
-        )
-        return Response(f"👉 You are served by {srv['name']} 👈\n\n{resp.text}", status=resp.status_code)
-    finally:
-        with LOCK:
-            srv["active"] -= 1
+    return Response("⚠️ No servers available. Try again later.", status=503)
 
 if __name__ == "__main__":
     print("🚦 Load Balancer running on http://127.0.0.1:8080")
