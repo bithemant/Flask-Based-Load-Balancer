@@ -74,10 +74,24 @@ curl http://127.0.0.1:8080/
 
 Each reply starts with `You are served by Server 1`, then `Server 2`, then `Server 3`, followed by that backend's own greeting (`Welcome! 🎉 You are on Server N`). A fourth request wraps back around to Server 1.
 
+## Configuration
+
+The backends live in the `servers` list at the top of `load_balancer.py` — three entries pointing at ports 5001, 5002 and 5003. To add a backend, add one entry and start it the same way:
+
+```python
+{"name": "Server 4", "url": "http://127.0.0.1:5004", "active": 0}
+```
+
+```bash
+python backend.py --port 5004 --name "Server 4"
+```
+
+The round robin uses `counter % len(servers)`, so a new entry is picked up automatically — no other change is needed. The balancer itself always listens on port 8080 (`app.run(port=8080)` at the bottom of `load_balancer.py`); change that line to move it.
+
 ## Troubleshooting
 
 - `Connection refused` on port 8080 — the balancer isn't running yet; start it with `python load_balancer.py`.
-- A `500` error from the balancer — one of the backends is down. The balancer forwards to each backend in turn without checking whether it is up, so start all three backends first.
+- A `503` ("No servers available") response — all three backends are down. A single dead backend is skipped automatically and the next server in turn is tried, so check that at least one backend is running.
 - `Address already in use` — port 8080 (or 5001-5003) is taken by another process; stop it or use a free port.
 
 ## Project structure
