@@ -74,6 +74,14 @@ curl http://127.0.0.1:8080/
 
 Each reply starts with `You are served by Server 1`, then `Server 2`, then `Server 3`, followed by that backend's own greeting (`Welcome! 🎉 You are on Server N`). A fourth request wraps back around to Server 1.
 
+## Endpoints
+
+- `GET /` — proxied to the next backend in turn. The reply is prefixed with `👉 You are served by Server N 👈`, followed by that backend's greeting (`Welcome! 🎉 You are on Server N`).
+- `GET` or `POST /<path>` — any other path is proxied the same way, with the method, headers (except `Host`), body and query parameters forwarded. Only GET and POST are accepted; other methods get a 405 from Flask.
+- `GET /game` — the Minesweeper game, served directly by the balancer and never sent to a backend.
+
+Note: the backends only define the `/` route, so proxying any other path returns that backend's 404 page — still prefixed with the server name, and with the backend's status code preserved.
+
 ## Configuration
 
 The backends live in the `servers` list at the top of `load_balancer.py` — three entries pointing at ports 5001, 5002 and 5003. To add a backend, add one entry and start it the same way:
@@ -94,11 +102,19 @@ The round robin uses `counter % len(servers)`, so a new entry is picked up autom
 - A `503` ("No servers available") response — all three backends are down. A single dead backend is skipped automatically and the next server in turn is tried, so check that at least one backend is running.
 - `Address already in use` — port 8080 (or 5001-5003) is taken by another process; stop it or use a free port.
 
+## Known limitations
+
+- Strict round robin only: each server's `active` count is tracked (raised in `pick_server()`, lowered in a `finally` block) but never influences routing — there is no least-connections behaviour.
+- No health checks: a dead backend is only discovered when a request to it fails. That request is retried on the next server in turn, and a `503` is returned only when every backend is down.
+- Only GET and POST requests are proxied.
+- The balancer runs on Flask's built-in development server (`app.run(port=8080)`), so this is a demo, not a production setup. Backends bind `0.0.0.0`; the balancer binds `127.0.0.1` by default.
+
 ## Project structure
 
 ```
 Flask-Based-Load-Balancer/
 ├── load_balancer.py   # Round-robin proxy on port 8080, plus the Minesweeper game at /game
 ├── backend.py         # Simple backend server; takes --port and --name arguments
+├── requirements.txt   # Flask and requests
 └── README.md          # This file
 ```
