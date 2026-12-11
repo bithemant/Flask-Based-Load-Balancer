@@ -96,6 +96,15 @@ python backend.py --port 5004 --name "Server 4"
 
 The round robin uses `counter % len(servers)`, so a new entry is picked up automatically — no other change is needed. The balancer itself always listens on port 8080 (`app.run(port=8080)` at the bottom of `load_balancer.py`); change that line to move it.
 
+## Testing failover
+
+You can watch the dead-backend handling without changing any code:
+
+1. Start all three backends and the balancer as above, then run `curl http://127.0.0.1:8080/` a few times to confirm the `You are served by Server N` line rotates through Server 1, 2 and 3.
+2. Stop one backend (for example the Server 2 terminal, with Ctrl+C) and keep curling. Requests whose turn lands on the stopped server are retried on the next server in turn, so every reply still succeeds — you will simply never see `You are served by Server 2` until it is restarted.
+3. Stop the remaining backends and curl once more. With every backend down, the balancer tries each server once and then returns HTTP 503 with the body `⚠️ No servers available. Try again later.`
+4. Restart any one backend and curl again — requests succeed straight away, with no balancer restart needed, because each request tries the servers afresh.
+
 ## Troubleshooting
 
 - `Connection refused` on port 8080 — the balancer isn't running yet; start it with `python load_balancer.py`.
