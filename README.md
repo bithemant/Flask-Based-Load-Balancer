@@ -9,7 +9,7 @@ Three Flask backend servers run on ports 5001, 5002 and 5003. The load balancer 
 ## How it works
 
 1. Your browser (or `curl`) hits the balancer at `http://127.0.0.1:8080/`.
-2. `pick_server()` in `load_balancer.py` takes the next backend in turn (`counter % 3`). A `threading.Lock` guards the counter so concurrent requests can't pick the same slot twice, and the chosen server's `active` count goes up by one.
+2. `pick_server()` in `load_balancer.py` takes the next backend in turn (`counter % len(servers)`). A `threading.Lock` guards the counter so concurrent requests can't pick the same slot twice, and the chosen server's `active` count goes up by one.
 3. The balancer forwards your request — method, headers (except `Host`), body and query parameters — to that backend with a 10-second timeout, then prefixes the backend's reply with `You are served by Server N` so you can watch the rotation.
 4. The server's `active` count is decremented in a `finally` block, so it drops back even if the upstream request fails.
 5. `/game` never reaches a backend: the balancer serves the Minesweeper game itself from inline HTML/JavaScript (8x8 board, 10 mines, click to reveal, right-click to flag, with a live timer).
@@ -81,6 +81,17 @@ Each reply starts with `You are served by Server 1`, then `Server 2`, then `Serv
 - `GET /game` — the Minesweeper game, served directly by the balancer and never sent to a backend.
 
 Note: the backends only define the `/` route, so proxying any other path returns that backend's 404 page — still prefixed with the server name, and with the backend's status code preserved.
+
+## Playing Minesweeper
+
+Open http://127.0.0.1:8080/game — no backend needs to be running, because the balancer serves the game itself. The board is 8×8 with 10 mines placed at random, and the timer starts as soon as the page loads.
+
+- Left-click a cell to reveal it. A number tells you how many of the eight neighbouring cells hide a mine.
+- Revealing a cell with no neighbouring mines automatically reveals the cells around it, so empty areas open up in one click.
+- Right-click a cell to flag it as a suspected mine; right-click again to remove the flag. The `Mines:` counter at the top shows 10 minus the number of flags placed.
+- Flagged and already-revealed cells ignore left-clicks, so a flag protects a cell from an accidental reveal.
+- Clicking a mine shows a `💥 Boom! Game Over!` alert and immediately starts a fresh board with the timer reset — there is no separate restart button, and reloading the page also deals a new board.
+- There is no win detection: revealing every safe cell shows no victory message, so a finished board simply stays on screen until you reload for a new game.
 
 ## Configuration
 
