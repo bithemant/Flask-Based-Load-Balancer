@@ -74,6 +74,22 @@ curl http://127.0.0.1:8080/
 
 Each reply starts with `You are served by Server 1`, then `Server 2`, then `Server 3`, followed by that backend's own greeting (`Welcome! 🎉 You are on Server N`). A fourth request wraps back around to Server 1.
 
+## POST and query-string requests
+
+The balancer forwards query parameters and request bodies, but the demo backends do not use either — `backend.py` defines only a `GET /` route that returns its greeting. Two results worth knowing before you test with anything other than a plain GET:
+
+```bash
+curl "http://127.0.0.1:8080/?name=hemant"
+```
+
+The query string is forwarded to the chosen backend and ignored there, so you get the usual `You are served by Server N` prefix and greeting with HTTP 200 — and the request still advances the round-robin rotation, exactly like a plain GET.
+
+```bash
+curl -X POST -d "hello=world" http://127.0.0.1:8080/
+```
+
+The balancer accepts and proxies the POST (body included) to the next backend, but that backend's `/` route only allows GET, so it answers with Flask's `405 Method Not Allowed` page. The balancer prefixes that page with `You are served by Server N` and preserves the 405 status code, so a 405 here means the request reached a backend — it is not a balancer error. To make POSTs succeed, a backend would need a route that accepts POST (for example `@app.route("/", methods=["GET", "POST"])` in `backend.py`).
+
 ## Endpoints
 
 - `GET /` — proxied to the next backend in turn. The reply is prefixed with `👉 You are served by Server N 👈`, followed by that backend's greeting (`Welcome! 🎉 You are on Server N`).
