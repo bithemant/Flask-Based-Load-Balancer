@@ -143,8 +143,9 @@ def game():
 @app.route("/", defaults={"path": ""}, methods=["GET", "POST"])
 @app.route("/<path:path>", methods=["GET", "POST"])
 def proxy(path):
-    # Skip /game route since it’s served above
-    if path.startswith("game"):
+    # Only the exact /game path is served here; paths that merely start
+    # with "game" (e.g. /games) are proxied like any other path.
+    if path == "game":
         return game()
 
     # Try each backend once, round-robin. A dead backend used to raise an
