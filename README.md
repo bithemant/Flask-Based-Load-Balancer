@@ -82,7 +82,7 @@ The balancer forwards query parameters and request bodies, but the demo backends
 curl "http://127.0.0.1:8080/?name=hemant"
 ```
 
-The query string is forwarded to the chosen backend and ignored there, so you get the usual `You are served by Server N` prefix and greeting with HTTP 200 — and the request still advances the round-robin rotation, exactly like a plain GET.
+The query string is forwarded to the chosen backend and ignored there, so you get the usual `You are served by Server N` prefix and greeting with HTTP 200 — and the request still advances the round-robin rotation, exactly like a plain GET. Repeated keys are forwarded with every value intact, so `curl "http://127.0.0.1:8080/?a=1&a=2"` reaches the backend as `?a=1&a=2`, not just `?a=1`.
 
 ```bash
 curl -X POST -d "hello=world" http://127.0.0.1:8080/

@@ -160,7 +160,10 @@ def proxy(path):
                 target,
                 headers={k: v for k, v in request.headers if k.lower() != "host"},
                 data=request.get_data(),
-                params=request.args,
+                # flat=False keeps repeated query keys (?a=1&a=2); passing
+                # request.args directly made requests keep only the first
+                # value of each key.
+                params=request.args.to_dict(flat=False),
                 timeout=10,
             )
             return Response(f"👉 You are served by {srv['name']} 👈\n\n{resp.text}", status=resp.status_code)
