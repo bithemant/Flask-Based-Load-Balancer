@@ -84,6 +84,8 @@ curl "http://127.0.0.1:8080/?name=hemant"
 
 The query string is forwarded to the chosen backend and ignored there, so you get the usual `You are served by Server N` prefix and greeting with HTTP 200 — and the request still advances the round-robin rotation, exactly like a plain GET. Repeated keys are forwarded with every value intact, so `curl "http://127.0.0.1:8080/?a=1&a=2"` reaches the backend as `?a=1&a=2`, not just `?a=1`.
 
+Encoded characters in the path itself are preserved too: `curl "http://127.0.0.1:8080/a%23b"` is proxied as the path `/a%23b`, not truncated to `/a` — the balancer re-quotes the decoded path before forwarding, so a literal `#` or `?` in a path segment cannot act as a fragment or query delimiter.
+
 ```bash
 curl -X POST -d "hello=world" http://127.0.0.1:8080/
 ```

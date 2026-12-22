@@ -1,6 +1,7 @@
 from flask import Flask, request, Response
 import requests
 import threading
+from urllib.parse import quote
 
 app = Flask(__name__)
 
@@ -154,7 +155,11 @@ def proxy(path):
     for _ in range(len(servers)):
         srv = pick_server()
         try:
-            target = f"{srv['url']}/{path}"
+            # Flask hands us the decoded path, so a literal # or ? in it
+            # (sent as %23 / %3F) would act as a fragment/query delimiter
+            # and truncate the path the backend sees. Re-quote it, keeping
+            # / as the segment separator.
+            target = f"{srv['url']}/{quote(path, safe='/')}"
             resp = requests.request(
                 request.method,
                 target,
