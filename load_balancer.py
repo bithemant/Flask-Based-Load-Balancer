@@ -170,8 +170,29 @@ def proxy(path):
                 # value of each key.
                 params=request.args.to_dict(flat=False),
                 timeout=10,
+                # A proxy must hand redirects back to the client, not follow
+                # them itself: requests follows 3xx by default, so a backend
+                # redirect used to be silently resolved by the balancer and
+                # the client never saw the 302 or its Location.
+                allow_redirects=False,
             )
-            return Response(f"👉 You are served by {srv['name']} 👈\n\n{resp.text}", status=resp.status_code)
+            # Forward the backend's response headers (Location on a
+            # redirect, Content-Type, Set-Cookie, ...), dropping the ones
+            # that describe this hop's framing: the body gains a prefix, so
+            # Content-Length no longer matches, and requests has already
+            # decompressed the body, so Content-Encoding would be wrong.
+            headers = [
+                (k, v) for k, v in resp.headers.items()
+                if k.lower() not in {
+                    "content-length", "transfer-encoding",
+                    "connection", "content-encoding",
+                }
+            ]
+            return Response(
+                f"👉 You are served by {srv['name']} 👈\n\n{resp.text}",
+                status=resp.status_code,
+                headers=headers,
+            )
         except requests.RequestException:
             continue
         finally:

@@ -98,6 +98,8 @@ The balancer accepts and proxies the POST (body included) to the next backend, b
 - `GET` or `POST /<path>` — any other path is proxied the same way, with the method, headers (except `Host`), body and query parameters forwarded. Only GET and POST are accepted; other methods get a 405 from Flask.
 - `GET /game` — the Minesweeper game, served directly by the balancer and never sent to a backend. Only the exact `/game` path does this: a path that merely starts with `game`, such as `/games`, is proxied to a backend like any other path (and, since the backends define no such route, comes back as that backend's prefixed 404 page).
 
+Redirects are passed through, not followed: if a backend answers with a `3xx`, the balancer returns that status and its `Location` header to the client (along with the backend's other response headers, such as `Content-Type` and `Set-Cookie`), instead of following the redirect itself. The demo backends never redirect, so this only matters once a backend route does.
+
 Note: the backends only define the `/` route, so proxying any other path returns that backend's 404 page — still prefixed with the server name, and with the backend's status code preserved.
 
 ## Playing Minesweeper
