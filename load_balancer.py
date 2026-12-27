@@ -185,9 +185,23 @@ def proxy(path):
                 (k, v) for k, v in resp.headers.items()
                 if k.lower() not in {
                     "content-length", "transfer-encoding",
-                    "connection", "content-encoding",
+                    "connection", "content-encoding", "set-cookie",
                 }
             ]
+            # resp.headers is a dict, so several Set-Cookie headers from
+            # the backend arrive merged into one comma-joined value,
+            # which browsers can misparse (an Expires date contains a
+            # comma too). Forward each cookie as its own header, taken
+            # from the raw response where they are still separate.
+            raw_headers = getattr(resp.raw, "headers", None)
+            cookies = (
+                raw_headers.getlist("Set-Cookie")
+                if raw_headers is not None and hasattr(raw_headers, "getlist")
+                else []
+            )
+            if not cookies and "Set-Cookie" in resp.headers:
+                cookies = [resp.headers["Set-Cookie"]]
+            headers.extend(("Set-Cookie", cookie) for cookie in cookies)
             return Response(
                 f"👉 You are served by {srv['name']} 👈\n\n{resp.text}",
                 status=resp.status_code,
