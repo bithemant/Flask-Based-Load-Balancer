@@ -160,10 +160,29 @@ def proxy(path):
             # and truncate the path the backend sees. Re-quote it, keeping
             # / as the segment separator.
             target = f"{srv['url']}/{quote(path, safe='/')}"
+            # Drop hop-by-hop headers: they describe the client-to-balancer
+            # connection, not the balancer-to-backend one. Forwarding e.g.
+            # "Transfer-Encoding: chunked" was wrong because Flask has
+            # already de-chunked the body, so the backend would see both
+            # chunked framing and a Content-Length. Content-Length itself
+            # is left for requests to compute from the body it sends, and
+            # any header named in the Connection header is hop-by-hop too.
+            hop_by_hop = {
+                "host", "connection", "keep-alive", "proxy-authenticate",
+                "proxy-authorization", "te", "trailer",
+                "transfer-encoding", "upgrade", "content-length",
+            }
+            connection = request.headers.get("Connection", "")
+            hop_by_hop.update(
+                token.strip().lower() for token in connection.split(",") if token.strip()
+            )
             resp = requests.request(
                 request.method,
                 target,
-                headers={k: v for k, v in request.headers if k.lower() != "host"},
+                headers={
+                    k: v for k, v in request.headers
+                    if k.lower() not in hop_by_hop
+                },
                 data=request.get_data(),
                 # flat=False keeps repeated query keys (?a=1&a=2); passing
                 # request.args directly made requests keep only the first

@@ -10,7 +10,7 @@ Three Flask backend servers run on ports 5001, 5002 and 5003. The load balancer 
 
 1. Your browser (or `curl`) hits the balancer at `http://127.0.0.1:8080/`.
 2. `pick_server()` in `load_balancer.py` takes the next backend in turn (`counter % len(servers)`). A `threading.Lock` guards the counter so concurrent requests can't pick the same slot twice, and the chosen server's `active` count goes up by one.
-3. The balancer forwards your request — method, headers (except `Host`), body and query parameters — to that backend with a 10-second timeout, then prefixes the backend's reply with `You are served by Server N` so you can watch the rotation.
+3. The balancer forwards your request — method, headers, body and query parameters — to that backend with a 10-second timeout, then prefixes the backend's reply with `You are served by Server N` so you can watch the rotation. Hop-by-hop headers (`Host`, `Connection`, `Transfer-Encoding`, `Content-Length` and the like, plus any header named in `Connection`) are not forwarded, because they describe the client-to-balancer connection rather than the balancer-to-backend one; `requests` computes a fresh `Content-Length` for the body it sends.
 4. The server's `active` count is decremented in a `finally` block, so it drops back even if the upstream request fails.
 5. `/game` never reaches a backend: the balancer serves the Minesweeper game itself from inline HTML/JavaScript (8x8 board, 10 mines, click to reveal, right-click to flag, with a live timer).
 
@@ -95,7 +95,7 @@ The balancer accepts and proxies the POST (body included) to the next backend, b
 ## Endpoints
 
 - `GET /` — proxied to the next backend in turn. The reply is prefixed with `👉 You are served by Server N 👈`, followed by that backend's greeting (`Welcome! 🎉 You are on Server N`).
-- `GET` or `POST /<path>` — any other path is proxied the same way, with the method, headers (except `Host`), body and query parameters forwarded. Only GET and POST are accepted; other methods get a 405 from Flask.
+- `GET` or `POST /<path>` — any other path is proxied the same way, with the method, headers (except hop-by-hop ones such as `Host` and `Transfer-Encoding`), body and query parameters forwarded. Only GET and POST are accepted; other methods get a 405 from Flask.
 - `GET /game` — the Minesweeper game, served directly by the balancer and never sent to a backend. Only the exact `/game` path does this: a path that merely starts with `game`, such as `/games`, is proxied to a backend like any other path (and, since the backends define no such route, comes back as that backend's prefixed 404 page).
 
 Redirects are passed through, not followed: if a backend answers with a `3xx`, the balancer returns that status and its `Location` header to the client (along with the backend's other response headers, such as `Content-Type` and `Set-Cookie`), instead of following the redirect itself. The demo backends never redirect, so this only matters once a backend route does. If a backend sets several cookies, each `Set-Cookie` is forwarded as its own header rather than merged into one comma-joined value, so browsers parse every cookie correctly.
