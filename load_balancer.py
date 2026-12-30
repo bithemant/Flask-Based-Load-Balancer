@@ -141,12 +141,25 @@ def game():
     return Response(html, mimetype="text/html")
 
 # Proxy route (round-robin load balancer)
-@app.route("/", defaults={"path": ""}, methods=["GET", "POST"])
-@app.route("/<path:path>", methods=["GET", "POST"])
+# GET/POST plus the other methods a REST backend commonly uses, so a
+# PUT/PATCH/DELETE reaches a backend instead of dying here with a 405.
+# (Flask still adds HEAD and OPTIONS automatically for these routes.)
+PROXY_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"]
+
+
+@app.route("/", defaults={"path": ""}, methods=PROXY_METHODS)
+@app.route("/<path:path>", methods=PROXY_METHODS)
 def proxy(path):
     # Only the exact /game path is served here; paths that merely start
     # with "game" (e.g. /games) are proxied like any other path.
     if path == "game":
+        # The game is a page, not a proxied resource: keep it GET-only
+        # (HEAD comes with GET) now that the proxy accepts more methods.
+        if request.method not in ("GET", "HEAD"):
+            return Response(
+                "Method Not Allowed", status=405,
+                headers=[("Allow", "GET, HEAD")],
+            )
         return game()
 
     # Try each backend once, round-robin. A dead backend used to raise an

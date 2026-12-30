@@ -19,7 +19,7 @@ Three Flask backend servers run on ports 5001, 5002 and 5003. The load balancer 
 - Round-robin request distribution across 3 backend servers
 - Thread-safe server selection (a lock guards the shared counter)
 - Active-connection tracking per server
-- Proxies both GET and POST requests, including query parameters and request bodies
+- Proxies GET, POST, PUT, PATCH and DELETE requests, including query parameters and request bodies
 - 10-second timeout on upstream requests
 - Returns a 503 response when no backend server is available
 - Each proxied response is prefixed with the name of the server that handled it, so you can watch the rotation
@@ -74,9 +74,9 @@ curl http://127.0.0.1:8080/
 
 Each reply starts with `You are served by Server 1`, then `Server 2`, then `Server 3`, followed by that backend's own greeting (`Welcome! 🎉 You are on Server N`). A fourth request wraps back around to Server 1.
 
-## POST and query-string requests
+## Non-GET and query-string requests
 
-The balancer forwards query parameters and request bodies, but the demo backends do not use either — `backend.py` defines only a `GET /` route that returns its greeting. Two results worth knowing before you test with anything other than a plain GET:
+The balancer forwards the method, query parameters and request bodies for GET, POST, PUT, PATCH and DELETE, but the demo backends do not use either — `backend.py` defines only a `GET /` route that returns its greeting. Two results worth knowing before you test with anything other than a plain GET:
 
 ```bash
 curl "http://127.0.0.1:8080/?name=hemant"
@@ -90,13 +90,13 @@ Encoded characters in the path itself are preserved too: `curl "http://127.0.0.1
 curl -X POST -d "hello=world" http://127.0.0.1:8080/
 ```
 
-The balancer accepts and proxies the POST (body included) to the next backend, but that backend's `/` route only allows GET, so it answers with Flask's `405 Method Not Allowed` page. The balancer prefixes that page with `You are served by Server N` and preserves the 405 status code, so a 405 here means the request reached a backend — it is not a balancer error. To make POSTs succeed, a backend would need a route that accepts POST (for example `@app.route("/", methods=["GET", "POST"])` in `backend.py`).
+The balancer accepts and proxies the POST (body included) to the next backend, but that backend's `/` route only allows GET, so it answers with Flask's `405 Method Not Allowed` page. The balancer prefixes that page with `You are served by Server N` and preserves the 405 status code, so a 405 here means the request reached a backend — it is not a balancer error. To make POSTs succeed, a backend would need a route that accepts POST (for example `@app.route("/", methods=["GET", "POST"])` in `backend.py`). The same applies to PUT, PATCH and DELETE: the balancer now forwards them instead of answering 405 itself, so against the demo backends you get the backend's prefixed 405, and against a backend that defines those methods the request goes through with its body intact.
 
 ## Endpoints
 
 - `GET /` — proxied to the next backend in turn. The reply is prefixed with `👉 You are served by Server N 👈`, followed by that backend's greeting (`Welcome! 🎉 You are on Server N`).
-- `GET` or `POST /<path>` — any other path is proxied the same way, with the method, headers (except hop-by-hop ones such as `Host` and `Transfer-Encoding`), body and query parameters forwarded. Only GET and POST are accepted; other methods get a 405 from Flask.
-- `GET /game` — the Minesweeper game, served directly by the balancer and never sent to a backend. Only the exact `/game` path does this: a path that merely starts with `game`, such as `/games`, is proxied to a backend like any other path (and, since the backends define no such route, comes back as that backend's prefixed 404 page).
+- `GET`, `POST`, `PUT`, `PATCH` or `DELETE /<path>` — any other path is proxied the same way, with the method, headers (except hop-by-hop ones such as `Host` and `Transfer-Encoding`), body and query parameters forwarded. Methods outside that list get a 405 from Flask.
+- `GET /game` — the Minesweeper game, served directly by the balancer and never sent to a backend. Other methods on `/game` get a 405 from the balancer itself. Only the exact `/game` path does this: a path that merely starts with `game`, such as `/games`, is proxied to a backend like any other path (and, since the backends define no such route, comes back as that backend's prefixed 404 page).
 
 Redirects are passed through, not followed: if a backend answers with a `3xx`, the balancer returns that status and its `Location` header to the client (along with the backend's other response headers, such as `Content-Type` and `Set-Cookie`), instead of following the redirect itself. The demo backends never redirect, so this only matters once a backend route does. If a backend sets several cookies, each `Set-Cookie` is forwarded as its own header rather than merged into one comma-joined value, so browsers parse every cookie correctly.
 
@@ -146,7 +146,7 @@ You can watch the dead-backend handling without changing any code:
 
 - Strict round robin only: each server's `active` count is tracked (raised in `pick_server()`, lowered in a `finally` block) but never influences routing — there is no least-connections behaviour.
 - No health checks: a dead backend is only discovered when a request to it fails. That request is retried on the next server in turn, and a `503` is returned only when every backend is down.
-- Only GET and POST requests are proxied.
+- Only GET, POST, PUT, PATCH and DELETE requests are proxied (plus Flask's automatic HEAD/OPTIONS).
 - The balancer runs on Flask's built-in development server (`app.run(port=8080)`), so this is a demo, not a production setup. Backends bind `0.0.0.0`; the balancer binds `127.0.0.1` by default.
 
 ## Project structure
